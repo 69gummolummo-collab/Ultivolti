@@ -1,0 +1,69 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # If the project was uploaded as a zip, extract it first.
+      - name: Unzip project if needed
+        run: |
+          if [ -z "$(find . -name 'settings.gradle*' -not -path './.git/*' | head -n1)" ]; then
+            z=$(find . -iname '*.zip' -not -path './.git/*' | head -n1)
+            if [ -n "$z" ]; then
+              echo "Extracting $z"
+              unzip -o -q "$z" -d "$(dirname "$z")/_extracted"
+            fi
+          fi
+
+      # Finds the folder that contains settings.gradle(.kts), even in a subfolder.
+      - name: Locate Gradle project
+        id: find
+        run: |
+          f=$(find . -name 'settings.gradle*' -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            echo "No settings.gradle(.kts) found. Files present:"
+            find . -not -path './.git/*' | head -50
+            exit 1
+          fi
+          d=$(dirname "$f")
+          echo "Gradle project dir: $d"
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      # No Gradle wrapper is included in the project, so use Gradle 8.7 directly
+      # (AGP 8.5.2 needs Gradle 8.7+).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ThorLauncher-debug-apk
+          path: ${{ steps.find.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload build reports (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: ${{ steps.find.outputs.dir }}/app/build/reports
