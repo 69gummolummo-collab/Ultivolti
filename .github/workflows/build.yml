@@ -40,13 +40,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
+      # GitHub runners already include the Android SDK, so no setup-android action.
       - name: Install Android platform
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
 
-      # No Gradle wrapper is included in the project, so use Gradle 8.7 directly
-      # (AGP 8.5.2 needs Gradle 8.7+).
+      # No Gradle wrapper in the project; AGP 8.5.2 needs Gradle 8.7+.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
